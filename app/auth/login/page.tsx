@@ -1,27 +1,102 @@
-"use client"
+"use client";
 
-import type React from "react"
+import type React from "react";
+import { useState, useEffect } from "react";
+import Link from "next/link";
+import Image from "next/image";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Eye, EyeOff } from "lucide-react";
 
-import { useState } from "react"
-import Link from "next/link"
-import Image from "next/image"
-import { useRouter } from "next/navigation"
-import { Eye, EyeOff } from "lucide-react"
-
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { Checkbox } from "@/components/ui/checkbox"
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Checkbox } from "@/components/ui/checkbox";
 
 export default function LoginPage() {
-  const router = useRouter()
-  const [showPassword, setShowPassword] = useState(false)
+  const router = useRouter();
+  const searchParams = useSearchParams();
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault()
-    // In a real app, you would handle authentication here
-    router.push("/")
-  }
+  const [callbackUrl, setCallbackUrl] = useState("/");
+  const [redirectMessage, setRedirectMessage] = useState<string | null>(null);
+
+  const [emailOrUsername, setEmailOrUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+    const cb = searchParams.get("callbackUrl");
+    const msg = searchParams.get("message");
+    if (cb) setCallbackUrl(cb);
+    if (msg) setRedirectMessage(msg);
+  }, [searchParams]);
+
+  const setCookie = (name: string, value: string, days: number) => {
+    const expires = new Date(Date.now() + days * 864e5).toUTCString();
+    document.cookie = `${name}=${value}; path=/; expires=${expires}; secure; samesite=strict`;
+  };
+
+  const handleLogin = async (e: React.FormEvent) => {
+  e.preventDefault();
+  setIsLoading(true);
+  setErrorMessage("");
+
+  try {
+    const response = await fetch("https://server.animatrixx.in/users/login/", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        email_or_username: emailOrUsername,
+        password: password,
+      }),
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.detail || "Login failed");
+    }
+
+    // ✅ Store auth token in cookie (for SSR usage)
+    setCookie("authToken", data.token, 7); // 7-day expiry
+
+    // ✅ Now fetch actual user profile using token
+    try {
+      const profileResponse = await fetch("https://server.animatrixx.in/users/user/", {
+        method: "GET",
+        headers: {
+          Authorization: `Token ${data.token}`,
+        },
+      });
+
+      if (profileResponse.ok) {
+        const profileData = await profileResponse.json();
+
+        // ✅ Store real profile in localStorage
+        localStorage.setItem("userProfile", JSON.stringify(profileData));
+      } else {
+        console.warn("Profile fetch failed:", profileResponse.status);
+      }
+    } catch (err) {
+      console.warn("Profile fetch error:", err);
+    }
+
+      // ✅ Redirect
+      router.push(callbackUrl || "/");
+    } catch (err: any) {
+      setErrorMessage(err.message || "An error occurred during login");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+
+  if (!mounted) return null;
 
   return (
     <div className="min-h-screen bg-black flex flex-col">
@@ -45,15 +120,28 @@ export default function LoginPage() {
             <p className="text-gray-400 mt-2">Welcome back to Animatrixx!</p>
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-6">
+          {redirectMessage === "login_required" && (
+            <div className="text-yellow-400 text-sm text-center">
+              You need to login to access this page.
+            </div>
+          )}
+
+          <form onSubmit={handleLogin} className="space-y-6">
+            {errorMessage && (
+              <div className="text-red-500 text-sm text-center">{errorMessage}</div>
+            )}
+
             <div className="space-y-2">
-              <Label htmlFor="email">Email</Label>
+              <Label htmlFor="emailOrUsername">Email or Username</Label>
               <Input
-                id="email"
-                type="email"
-                placeholder="Enter your email"
+                id="emailOrUsername"
+                name="emailOrUsername"
+                type="text"
+                placeholder="email or username"
                 required
                 className="bg-zinc-800 border-zinc-700"
+                value={emailOrUsername}
+                onChange={(e) => setEmailOrUsername(e.target.value)}
               />
             </div>
 
@@ -62,10 +150,13 @@ export default function LoginPage() {
               <div className="relative">
                 <Input
                   id="password"
+                  name="password"
                   type={showPassword ? "text" : "password"}
                   placeholder="Enter your password"
                   required
                   className="bg-zinc-800 border-zinc-700 pr-10"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
                 />
                 <Button
                   type="button"
@@ -91,8 +182,12 @@ export default function LoginPage() {
               </Link>
             </div>
 
-            <Button type="submit" className="w-full bg-pink-600 hover:bg-pink-700">
-              Sign In
+            <Button
+              type="submit"
+              className="w-full bg-pink-600 hover:bg-pink-700"
+              disabled={isLoading}
+            >
+              {isLoading ? "Signing in..." : "Sign In"}
             </Button>
 
             <div className="text-center text-sm">
@@ -109,5 +204,5 @@ export default function LoginPage() {
         <p>© 2025 Animatrixx. All rights reserved.</p>
       </footer>
     </div>
-  )
+  );
 }

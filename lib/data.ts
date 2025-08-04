@@ -1,4 +1,4 @@
-import type { AnimeItem, MangaItem, Episode, Chapter, HistoryItem } from "@/lib/types"
+import type { AnimeItem, MangaItem, Chapter, Episode, HistoryItem } from "@/lib/types"
 
 export function getAnimeList(): AnimeItem[] {
   return [
@@ -146,45 +146,48 @@ export function getEpisodes(animeId: number): Episode[] {
       title: `Episode ${i + 1}: Sample Title`,
       thumbnail: `/placeholder.svg?height=180&width=320&text=Episode ${i + 1}`,
       duration: "24 min",
-      releaseDate: date,
+      releaseyear: date,
       description: "Sample description",
       isWatched: i < 5,
     };
   });
 }
 
-export async function getMangaList(page: number): Promise<{ results: MangaItem[]; next: string | null }> {
+// ✅ For SSR: this is to be used inside getServerSideProps of pages/manga.tsx
+export async function fetchMangaListSSR(page: number, searchTerm?: string): Promise<{ results: MangaItem[]; next: string | null }> {
   try {
-    const response = await fetch(`https://server.animatrixx.in/api/manga?page=${page}`);
-    
-    // Log the raw response to inspect
-    console.log("API Response Status:", response.status);
-    console.log("API Response Headers:", response.headers);
-    
-    if (!response.ok) {
-      throw new Error(`Failed to fetch: ${response.statusText}`);
+    // Construct the API URL with search parameters
+    const url = new URL('https://server.animatrixx.in/api/manga')
+    url.searchParams.set('page', page.toString())
+    if (searchTerm) {
+      url.searchParams.set('search', searchTerm)
     }
 
-    const data = await response.json();
+    const response = await fetch(url.toString())
+    
+    if (!response.ok) {
+      throw new Error(`Failed to fetch: ${response.statusText}`)
+    }
 
-    console.log("Fetched Data:", data);  // Log the data for inspection
+    const data = await response.json()
+    console.log("Fetched Data:", data)
 
     return {
       results: data.results || [],
       next: data.next || null,
-    };
+    }
   } catch (error) {
-    console.error("Error fetching manga list:", error);
-    throw new Error(`Failed to fetch manga list: ${error.message}`);
+    console.error("Error fetching manga list:", error)
+    if (error instanceof Error) {
+      throw new Error(`Failed to fetch manga list: ${error.message}`)
+    } else {
+      throw new Error("Failed to fetch manga list: An unknown error occurred")
+    }
   }
 }
 
-
-
-
-
-
-export async function getMangaDetails(mangaId: number) {
+// ✅ For SSR: this is to be used inside getServerSideProps of pages/manga/[id].tsx
+export async function fetchMangaDetailsSSR(mangaId: number) {
   const response = await fetch(`https://server.animatrixx.in/api/manga/${mangaId}`);
   if (!response.ok) {
     throw new Error("Failed to fetch manga details");
@@ -205,6 +208,7 @@ export async function getMangaDetails(mangaId: number) {
     alternativeTitles: data.alternativeTitles || [],
   };
 }
+
 export function getHistoryItems(): HistoryItem[] {
   return [
     {
@@ -275,3 +279,57 @@ export function getHistoryItems(): HistoryItem[] {
     },
   ]
 }
+
+export async function getChapters(mangaId: number, page: number = 1): Promise<{ chapters: Chapter[], next: string | null, previous: string | null, count: number }> {
+  try {
+    console.log(`Fetching chapters for manga ${mangaId}, page ${page}`)
+    const res = await fetch(`https://server.animatrixx.in/api/manga/${mangaId}/chapters/?page=${page}`, {
+      cache: "no-store" // Ensure we get fresh data
+    });
+
+    if (!res.ok) {
+      console.error(`Failed to fetch chapters: ${res.status} ${res.statusText}`);
+      return { chapters: [], next: null, previous: null, count: 0 };
+    }
+
+    const data = await res.json();
+    console.log("Raw chapters data:", data); // For debugging
+
+    if (!data.results || !Array.isArray(data.results)) {
+      console.error("Invalid chapters data format:", data);
+      return { chapters: [], next: null, previous: null, count: 0 };
+    }
+
+    // Transform and validate each chapter
+    const chapters = data.results.map((chapter: any) => {
+      console.log("Processing chapter:", chapter); // Log each chapter being processed
+      return {
+        id: chapter.id || null,
+        number: typeof chapter.number === 'number' ? chapter.number : 
+               typeof chapter.chapter_number === 'string' ? parseInt(chapter.chapter_number) : 
+               typeof chapter.chapter_number === 'number' ? chapter.chapter_number : 0,
+        title: chapter.title || `Chapter ${chapter.number || chapter.chapter_number || 'Unknown'}`,
+        releaseDate: chapter.release_date || chapter.releaseDate || 'No date',
+        pages: chapter.pages || chapter.page_count || 0,
+        isRead: chapter.isRead || false,
+        data_saver_images: chapter.data_saver_images || [],
+        index: chapter.index || 0
+      };
+    }).sort((a: Chapter, b: Chapter) => b.number - a.number); // Sort by chapter number descending
+
+    console.log("Processed chapters:", chapters); // Log the final processed chapters
+
+    return {
+      chapters,
+      next: data.next,
+      previous: data.previous,
+      count: data.count || 0
+    };
+
+  } catch (error) {
+    console.error("Error fetching chapters:", error);
+    return { chapters: [], next: null, previous: null, count: 0 };
+  }
+}
+
+

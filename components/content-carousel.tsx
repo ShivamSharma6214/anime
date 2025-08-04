@@ -21,16 +21,26 @@ interface ContentItem {
 
 interface ContentCarouselProps {
   title: string
-  items: ContentItem[]
+  items?: ContentItem[]
 }
 
-export function ContentCarousel({ title, items }: ContentCarouselProps) {
+export function ContentCarousel({ title, items = [] }: ContentCarouselProps) {
   const [scrollPosition, setScrollPosition] = useState(0)
   const carouselRef = useRef<HTMLDivElement>(null)
   const [isMobile, setIsMobile] = useState(false)
   const [isDragging, setIsDragging] = useState(false)
   const [startX, setStartX] = useState(0)
   const [scrollLeft, setScrollLeft] = useState(0)
+
+  // If no items, return null or a placeholder
+  if (!items || items.length === 0) {
+    return (
+      <div className="space-y-4">
+        <h2 className="text-xl font-semibold text-white">{title}</h2>
+        <div className="text-gray-400 text-sm">No content available</div>
+      </div>
+    );
+  }
 
   useEffect(() => {
     const checkMobile = () => {

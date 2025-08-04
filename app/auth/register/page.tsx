@@ -1,7 +1,6 @@
 "use client"
 
 import type React from "react"
-
 import { useState } from "react"
 import Link from "next/link"
 import Image from "next/image"
@@ -16,11 +15,67 @@ import { Checkbox } from "@/components/ui/checkbox"
 export default function RegisterPage() {
   const router = useRouter()
   const [showPassword, setShowPassword] = useState(false)
+  const [errorMessage, setErrorMessage] = useState("")
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    // In a real app, you would handle registration here
-    router.push("/auth/login")
+
+    const form = e.target as HTMLFormElement
+    const firstName = (form.elements.namedItem("firstName") as HTMLInputElement).value
+    const lastName = (form.elements.namedItem("lastName") as HTMLInputElement).value
+    const username = (form.elements.namedItem("username") as HTMLInputElement).value
+    const email = (form.elements.namedItem("email") as HTMLInputElement).value
+    const password = (form.elements.namedItem("password") as HTMLInputElement).value
+
+    try {
+      // 1. Register user
+      const registerResponse = await fetch("https://server.animatrixx.in/users/register/", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          first_name: firstName,
+          last_name: lastName,
+          username,
+          email,
+          password,
+        }),
+      })
+
+      if (!registerResponse.ok) {
+        const errorData = await registerResponse.json()
+        setErrorMessage(errorData.detail || "Registration failed")
+        return
+      }
+
+      // 2. Auto login after successful registration
+      const loginResponse = await fetch("https://server.animatrixx.in/users/login/", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ email, password }),
+      })
+
+      if (!loginResponse.ok) {
+        // If login after registration fails, just redirect to login page
+        router.push("/auth/login")
+        return
+      }
+
+      const loginData = await loginResponse.json()
+
+      // Save token and user in localStorage for persistent login
+      localStorage.setItem("authToken", loginData.token)
+      localStorage.setItem("user", JSON.stringify(loginData.user))
+
+      // Redirect to home page after successful login
+      router.push("/")
+    } catch (error) {
+      console.error("Network error:", error)
+      setErrorMessage("Network error. Please try again.")
+    }
   }
 
   return (
@@ -46,14 +101,32 @@ export default function RegisterPage() {
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-4">
+            {errorMessage && (
+              <div className="text-red-500 text-sm text-center">{errorMessage}</div>
+            )}
+
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label htmlFor="firstName">First Name</Label>
-                <Input id="firstName" type="text" placeholder="John" required className="bg-zinc-800 border-zinc-700" />
+                <Input
+                  id="firstName"
+                  name="firstName"
+                  type="text"
+                  placeholder="John"
+                  required
+                  className="bg-zinc-800 border-zinc-700"
+                />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="lastName">Last Name</Label>
-                <Input id="lastName" type="text" placeholder="Doe" required className="bg-zinc-800 border-zinc-700" />
+                <Input
+                  id="lastName"
+                  name="lastName"
+                  type="text"
+                  placeholder="Doe"
+                  required
+                  className="bg-zinc-800 border-zinc-700"
+                />
               </div>
             </div>
 
@@ -61,6 +134,7 @@ export default function RegisterPage() {
               <Label htmlFor="username">Username</Label>
               <Input
                 id="username"
+                name="username"
                 type="text"
                 placeholder="coolcat123"
                 required
@@ -72,6 +146,7 @@ export default function RegisterPage() {
               <Label htmlFor="email">Email</Label>
               <Input
                 id="email"
+                name="email"
                 type="email"
                 placeholder="john@example.com"
                 required
@@ -84,6 +159,7 @@ export default function RegisterPage() {
               <div className="relative">
                 <Input
                   id="password"
+                  name="password"
                   type={showPassword ? "text" : "password"}
                   placeholder="Create a password"
                   required

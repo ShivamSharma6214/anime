@@ -140,7 +140,7 @@ export function MainNav() {
               </DropdownMenuItem>
               <DropdownMenuSeparator className="bg-zinc-800" />
               <DropdownMenuItem className="hover:bg-zinc-800 focus:bg-zinc-800 cursor-pointer">
-                <Link href="/auth/logout" className="flex w-full">
+                <Link href="/auth/login" className="flex w-full">
                   Logout
                 </Link>
               </DropdownMenuItem>

@@ -1,46 +1,114 @@
+"use client"
+
 import Link from "next/link"
 import Image from "next/image"
 import { ChevronRight, Play } from "lucide-react"
-
 import { Button } from "@/components/ui/button"
 import { ContentCarousel } from "@/components/content-carousel"
 import { MainNav } from "@/components/main-nav"
 import { Footer } from "@/components/footer"
+import { useEffect, useState } from "react"
+import type { ContentItem } from "@/lib/types"
 
-// Mock data for featured content
-const featuredContent = {
-  title: "My Neighbor Totoro",
-  description:
-    "When two girls move to the country to be near their ailing mother, they have adventures with the wondrous forest spirits who live nearby.",
-  image: "/placeholder.svg?height=1080&width=1920",
+// Validation function for ContentItem
+function isValidContentItem(item: any): item is ContentItem {
+  return (
+    item &&
+    typeof item === 'object' &&
+    typeof item.id === 'number' &&
+    typeof item.title === 'string' &&
+    (item.type === 'anime' || item.type === 'manga')
+  );
 }
 
-// Mock data for content carousels
-const continueWatchingItems = [
-  { id: 1, title: "One Piece", type: "anime" as const, episode: "Episode 1042", progress: 70 },
-  { id: 2, title: "Demon Slayer", type: "anime" as const, episode: "Episode 8", progress: 45 },
-  { id: 3, title: "My Hero Academia", type: "anime" as const, episode: "Episode 24", progress: 90 },
-  { id: 4, title: "Attack on Titan", type: "anime" as const, episode: "Episode 12", progress: 30 },
-  { id: 5, title: "Jujutsu Kaisen", type: "anime" as const, episode: "Episode 5", progress: 60 },
-]
-
-const popularMangaItems = [
-  { id: 6, title: "Chainsaw Man", type: "manga" as const, chapter: "Chapter 120" },
-  { id: 7, title: "Spy x Family", type: "manga" as const, chapter: "Chapter 65" },
-  { id: 8, title: "Tokyo Revengers", type: "manga" as const, chapter: "Chapter 231" },
-  { id: 9, title: "Blue Lock", type: "manga" as const, chapter: "Chapter 178" },
-  { id: 10, title: "One Punch Man", type: "manga" as const, chapter: "Chapter 164" },
-]
-
-const trendingItems: { id: number; title: string; type: "anime" | "manga" }[] = [
-  { id: 11, title: "Frieren: Beyond Journey's End", type: "anime" },
-  { id: 12, title: "Oshi no Ko", type: "anime" },
-  { id: 13, title: "Bocchi the Rock!", type: "anime" },
-  { id: 14, title: "Vinland Saga", type: "anime" },
-  { id: 15, title: "Mushoku Tensei", type: "anime" },
-]
+// Validation function for content arrays
+function validateContentItems(items: any[]): ContentItem[] {
+  return items.filter(item => isValidContentItem(item));
+}
 
 export default function Home() {
+  const [homeData, setHomeData] = useState<{
+    featuredAnime: {
+      title: string;
+      description: string;
+      image: string;
+    } | null;
+    continueWatching: ContentItem[];
+    popularManga: ContentItem[];
+    trending: ContentItem[];
+  }>({
+    featuredAnime: null,
+    continueWatching: [],
+    popularManga: [],
+    trending: []
+  });
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    async function fetchHomeData() {
+      setLoading(true);
+      try {
+        const token = localStorage.getItem("authToken"); // Adjust this key if you use a different one
+
+        const res = await fetch("https://server.animatrixx.in/api/home/", {
+          headers: token
+            ? {
+                Authorization: `Bearer ${token}`,
+              }
+            : {},
+          cache: "no-store",
+        });
+
+        if (!res.ok) {
+          throw new Error(`Failed to fetch home data: ${res.status} ${res.statusText}`);
+        }
+
+        const data = await res.json();
+        console.log("Raw home data:", data);
+
+        const validatedData = {
+          featuredAnime: data.featuredAnime || null,
+          continueWatching: validateContentItems(data.continueWatching || []),
+          popularManga: validateContentItems(data.popularManga || []),
+          trending: validateContentItems(data.trending || [])
+        };
+
+        console.log("Validated home data:", validatedData);
+        setHomeData(validatedData);
+      } catch (error) {
+        console.error("Error fetching home data:", error);
+        setError(error instanceof Error ? error.message : "Failed to load content. Please try again later.");
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    fetchHomeData();
+  }, []);
+
+  const featuredContent = homeData.featuredAnime || {
+    title: "My Neighbour Totoro",
+    description: "",
+    image: "/placeholder.svg",
+  };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-black flex items-center justify-center">
+        <div className="text-white">Loading...</div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="min-h-screen bg-black flex items-center justify-center">
+        <div className="text-red-500">{error}</div>
+      </div>
+    );
+  }
+
   return (
     <div className="flex min-h-screen flex-col bg-black text-white">
       <header className="fixed top-0 z-50 w-full bg-gradient-to-b from-black/80 to-transparent backdrop-blur-sm">
@@ -85,17 +153,9 @@ export default function Home() {
 
         {/* Content Sections */}
         <section className="container px-4 py-8 space-y-8 mx-auto">
-          <ContentCarousel title="Continue Watching" items={continueWatchingItems} />
-
-          <ContentCarousel title="Popular Manga" items={popularMangaItems} />
-
-          <ContentCarousel title="Trending Now" items={trendingItems} />
-
-          <div className="pt-4">
-            <Link href="/browse" className="inline-flex items-center text-sm text-gray-400 hover:text-pink-400">
-              View all anime and manga <ChevronRight className="h-4 w-4 ml-1" />
-            </Link>
-          </div>
+          <ContentCarousel title="Continue Watching" items={homeData.continueWatching} />
+          <ContentCarousel title="Popular Manga" items={homeData.popularManga} />
+          <ContentCarousel title="Trending Now" items={homeData.trending} />
         </section>
       </main>
 

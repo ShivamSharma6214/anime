@@ -16,58 +16,73 @@ export interface Episode {
   title: string
   thumbnail: string
   duration: string
-  releaseDate: string
+  releaseyear: string
   description: string
   isWatched: boolean
 }
 
 export interface Chapter {
-  id: number
+  id: number | null | undefined
   number: number
   title: string
   releaseDate: string
   pages: number
   isRead: boolean
-  genres: string[];
+  data_saver_images: string[]
   index: number
 }
 
+
 export interface MangaItem {
-  id: number;
-  title: string;
-  alt_titles: alt_title[];
-  cover_image: string;
-  author: string;
-  genres: string[];
-  status: string;
-  chapters: number;
-  rating: number;
-  description?: string;
-  tags?: Tag[];
+  id: number
+  title: string
+  cover_image?: string
+  rating?: number
+  status?: string
+  description?: string
+  tags?: Array<{
+    id: number
+    title: string
+  }>
+  chapters?: Array<{
+    id: number
+    chapter_number: number
+    title?: string
+    created_at: string
+  }>
+  author?: string
+  artist?: string
+  publisher?: string
+  release_year?: number
+  total_chapters?: number
+  created_at: string
+  updated_at: string
 }
 
 export interface MangaListResponse {
-  results: MangaItem[];
-  next: string | null;
-};
-
+  results: MangaItem[]
+  next: string | null
+}
 
 export interface alt_title {
-  en: string;
-  ko?: string;
+  en: string
+  ko?: string
 }
 
 export interface Tag {
-  title: string;
+  title: string
 }
 
 export interface ContentItem {
   id: number
   title: string
-  type: "anime" | "manga"
+  type: 'anime' | 'manga'
+  image?: string
+  description?: string
   episode?: string
   chapter?: string
   progress?: number
+  cover?: string
 }
 
 export interface HistoryItem {
@@ -82,4 +97,39 @@ export interface HistoryItem {
   timeLeft: string
   duration?: string
   pages?: number
+}
+
+export interface ChapterApiResponse {
+  id: number
+  chapter_number: string
+  title: string
+  release_date: string
+  data_saver_images: string[]
+  images: string[]
+  base_url: string
+  hash_code: string
+  chapter_dex_id: string
+  created_at: string
+  updated_at: string
+  manga: number
+}
+
+export interface RecommendationsResponse {
+  manga: ContentItem[]
+  anime: ContentItem[]
+}
+
+export interface User {
+  id: string
+  username: string
+  email: string
+  avatar?: string
+  bio?: string
+  createdAt: string
+  updatedAt: string
+  preferences?: {
+    theme?: string
+    language?: string
+    notifications?: boolean
+  }
 }

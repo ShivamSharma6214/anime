@@ -1,13 +1,114 @@
-import Link from "next/link"
-import Image from "next/image"
-import { ArrowLeft, Calendar, Clock, Edit, Film, Settings } from "lucide-react"
+'use client'
 
-import { Button } from "@/components/ui/button"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { MainNav } from "@/components/main-nav"
-import { ContentCarousel } from "@/components/content-carousel"
+import { useEffect, useState } from 'react'
+import { useRouter } from 'next/navigation'
+import Link from 'next/link'
+import Image from 'next/image'
+import {
+  ArrowLeft, Calendar, Clock, Edit, Film, Settings, RefreshCw,
+} from 'lucide-react'
+
+import { Button } from '@/components/ui/button'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { MainNav } from '@/components/main-nav'
+import { ContentCarousel } from '@/components/content-carousel'
+
+interface UserProfile {
+  id: number
+  username: string
+  email: string
+  avatar?: string
+  bio?: string
+  date_joined?: string
+}
 
 export default function ProfilePage() {
+  const router = useRouter()
+  const [profile, setProfile] = useState<UserProfile | null>(null)
+  const [isLoading, setIsLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [isRefreshing, setIsRefreshing] = useState(false)
+  const [mounted, setMounted] = useState(false)
+
+  useEffect(() => {
+    setMounted(true)
+  }, [])
+
+  const loadProfile = async () => {
+    const token = typeof window !== 'undefined' ? localStorage.getItem('authToken') : null
+
+    if (!token) {
+      const currentPath = window.location.pathname
+      router.replace(`/auth/login?callbackUrl=${encodeURIComponent(currentPath)}&message=login_required`)
+      return
+    }
+
+    try {
+      const res = await fetch('https://server.animatrixx.in/users/user/', {
+        method: 'GET',
+        headers: {
+          Authorization: `Token ${token}`,
+        },
+      })
+
+      if (!res.ok) throw new Error('Failed to load profile')
+
+      const data = await res.json()
+      setProfile(data)
+    } catch (err) {
+      console.error(err)
+      setError('Failed to load profile.')
+    } finally {
+      setIsLoading(false)
+      setIsRefreshing(false)
+    }
+  }
+
+  useEffect(() => {
+    if (mounted) {
+      loadProfile()
+    }
+  }, [mounted])
+
+  const handleRefresh = () => {
+    setIsRefreshing(true)
+    loadProfile()
+  }
+
+  const formatDate = (dateStr?: string) => {
+    if (!dateStr) return 'Unknown'
+    return new Date(dateStr).toLocaleDateString('en-US', {
+      month: 'long',
+      year: 'numeric',
+    })
+  }
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-black text-white">
+        <header className="fixed top-0 z-50 w-full bg-gradient-to-b from-black/80 to-transparent backdrop-blur-sm">
+          <MainNav />
+        </header>
+        <div className="container py-8">
+          <div>Loading...</div>
+        </div>
+      </div>
+    )
+  }
+
+  if (error || !profile) {
+    return (
+      <div className="min-h-screen bg-black text-white">
+        <header className="fixed top-0 z-50 w-full bg-gradient-to-b from-black/80 to-transparent backdrop-blur-sm">
+          <MainNav />
+        </header>
+        <div className="container py-8">
+          <div className="text-destructive">{error}</div>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="min-h-screen bg-black text-white">
       <header className="fixed top-0 z-50 w-full bg-gradient-to-b from-black/80 to-transparent backdrop-blur-sm">
@@ -15,7 +116,6 @@ export default function ProfilePage() {
       </header>
 
       <main className="pt-16">
-        {/* Profile Header */}
         <div className="relative">
           <div className="h-48 w-full bg-gradient-to-r from-pink-600 to-purple-600">
             <Image
@@ -44,10 +144,19 @@ export default function ProfilePage() {
               <div className="flex-1 pt-4 md:pt-20">
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                   <div>
-                    <h1 className="text-3xl font-bold">Animatrixx Lover</h1>
-                    <p className="text-gray-400">@nekolover123</p>
+                    <h1 className="text-3xl font-bold">{profile.username}</h1>
+                    <p className="text-gray-400">@{profile.username}</p>
                   </div>
                   <div className="flex gap-3">
+                    <Button
+                      variant="outline"
+                      className="border-zinc-700 hover:bg-zinc-800"
+                      onClick={handleRefresh}
+                      disabled={isRefreshing}
+                    >
+                      <RefreshCw className={`h-4 w-4 ${isRefreshing ? 'animate-spin' : ''}`} />
+                      Refresh
+                    </Button>
                     <Button variant="outline" className="border-zinc-700 hover:bg-zinc-800">
                       <Link href="/settings" className="flex items-center gap-2">
                         <Settings className="h-4 w-4" /> Settings
@@ -64,15 +173,15 @@ export default function ProfilePage() {
                 <div className="flex gap-6 mt-6 text-sm text-gray-400">
                   <div className="flex items-center gap-1">
                     <Calendar className="h-4 w-4" />
-                    <span>Joined April 2023</span>
+                    <span>Joined {formatDate(profile.date_joined)}</span>
                   </div>
                   <div className="flex items-center gap-1">
                     <Clock className="h-4 w-4" />
-                    <span>120 hours watched</span>
+                    <span>0 manga in reading list</span>
                   </div>
                   <div className="flex items-center gap-1">
                     <Film className="h-4 w-4" />
-                    <span>85 anime completed</span>
+                    <span>0 favorites</span>
                   </div>
                 </div>
               </div>
@@ -80,100 +189,31 @@ export default function ProfilePage() {
           </div>
         </div>
 
-        {/* Profile Content */}
-        <div className="container px-4 py-8">
-          <Tabs defaultValue="watchlist" className="space-y-6">
-            <TabsList className="bg-zinc-900 border-b border-zinc-800 p-0 h-auto w-full justify-start rounded-none">
-              <TabsTrigger
-                value="watchlist"
-                className="py-3 px-6 rounded-none data-[state=active]:bg-transparent data-[state=active]:border-b-2 data-[state=active]:border-pink-500 data-[state=active]:shadow-none"
-              >
-                Watchlist
-              </TabsTrigger>
-              <TabsTrigger
-                value="history"
-                className="py-3 px-6 rounded-none data-[state=active]:bg-transparent data-[state=active]:border-b-2 data-[state=active]:border-pink-500 data-[state=active]:shadow-none"
-              >
-                History
-              </TabsTrigger>
-              <TabsTrigger
-                value="favorites"
-                className="py-3 px-6 rounded-none data-[state=active]:bg-transparent data-[state=active]:border-b-2 data-[state=active]:border-pink-500 data-[state=active]:shadow-none"
-              >
-                Favorites
-              </TabsTrigger>
+        {/* Tabs stay for future usage */}
+        <div className="container py-8">
+          <Tabs defaultValue="reading" className="space-y-6">
+            <TabsList>
+              <TabsTrigger value="reading">Currently Reading</TabsTrigger>
+              <TabsTrigger value="favorites">Favorites</TabsTrigger>
+              <TabsTrigger value="bookmarks">Bookmarks</TabsTrigger>
             </TabsList>
 
-            <TabsContent value="watchlist" className="space-y-8 mt-6">
-              <ContentCarousel
-                title="Continue Watching"
-                items={[
-                  { id: 1, title: "One Piece", type: "anime", episode: "Episode 1042", progress: 70 },
-                  { id: 2, title: "Demon Slayer", type: "anime", episode: "Episode 8", progress: 45 },
-                  { id: 3, title: "My Hero Academia", type: "anime", episode: "Episode 24", progress: 90 },
-                  { id: 4, title: "Attack on Titan", type: "anime", episode: "Episode 12", progress: 30 },
-                  { id: 5, title: "Jujutsu Kaisen", type: "anime", episode: "Episode 5", progress: 60 },
-                ]}
-              />
-
-              <ContentCarousel
-                title="Plan to Watch"
-                items={[
-                  { id: 11, title: "Frieren: Beyond Journey's End", type: "anime" },
-                  { id: 12, title: "Oshi no Ko", type: "anime" },
-                  { id: 13, title: "Bocchi the Rock!", type: "anime" },
-                  { id: 14, title: "Vinland Saga", type: "anime" },
-                  { id: 15, title: "Mushoku Tensei", type: "anime" },
-                ]}
-              />
+            <TabsContent value="reading" className="space-y-8">
+              <div className="text-center py-8 text-gray-400">
+                No manga in your reading list yet
+              </div>
             </TabsContent>
 
-            <TabsContent value="history" className="space-y-8 mt-6">
-              <ContentCarousel
-                title="Recently Watched"
-                items={[
-                  { id: 1, title: "One Piece", type: "anime", episode: "Episode 1042" },
-                  { id: 3, title: "My Hero Academia", type: "anime", episode: "Episode 24" },
-                  { id: 5, title: "Jujutsu Kaisen", type: "anime", episode: "Episode 5" },
-                  { id: 16, title: "Demon Slayer Movie", type: "anime" },
-                  { id: 17, title: "Your Name", type: "anime" },
-                ]}
-              />
-
-              <ContentCarousel
-                title="Recently Read"
-                items={[
-                  { id: 6, title: "Chainsaw Man", type: "manga", chapter: "Chapter 120" },
-                  { id: 7, title: "Spy x Family", type: "manga", chapter: "Chapter 65" },
-                  { id: 8, title: "Tokyo Revengers", type: "manga", chapter: "Chapter 231" },
-                  { id: 9, title: "Blue Lock", type: "manga", chapter: "Chapter 178" },
-                  { id: 10, title: "One Punch Man", type: "manga", chapter: "Chapter 164" },
-                ]}
-              />
+            <TabsContent value="favorites" className="space-y-8">
+              <div className="text-center py-8 text-gray-400">
+                No favorites yet
+              </div>
             </TabsContent>
 
-            <TabsContent value="favorites" className="space-y-8 mt-6">
-              <ContentCarousel
-                title="Favorite Anime"
-                items={[
-                  { id: 18, title: "Fullmetal Alchemist", type: "anime" },
-                  { id: 19, title: "Hunter x Hunter", type: "anime" },
-                  { id: 20, title: "Steins;Gate", type: "anime" },
-                  { id: 21, title: "Violet Evergarden", type: "anime" },
-                  { id: 22, title: "Cowboy Bebop", type: "anime" },
-                ]}
-              />
-
-              <ContentCarousel
-                title="Favorite Manga"
-                items={[
-                  { id: 23, title: "Berserk", type: "manga" },
-                  { id: 24, title: "Vagabond", type: "manga" },
-                  { id: 25, title: "Vinland Saga", type: "manga" },
-                  { id: 26, title: "Monster", type: "manga" },
-                  { id: 27, title: "One Piece", type: "manga" },
-                ]}
-              />
+            <TabsContent value="bookmarks" className="space-y-8">
+              <div className="text-center py-8 text-gray-400">
+                No bookmarks yet
+              </div>
             </TabsContent>
           </Tabs>
         </div>

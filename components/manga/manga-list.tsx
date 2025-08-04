@@ -1,8 +1,6 @@
 import Link from "next/link"
 import Image from "next/image"
 import { Badge } from "@/components/ui/badge"
-import { useEffect, useState } from "react"
-import { getMangaList } from "@/lib/data"
 import type { MangaItem } from "@/lib/types"
 
 interface MangaListProps {
@@ -10,35 +8,19 @@ interface MangaListProps {
 }
 
 export function MangaList({ mangaList }: MangaListProps) {
-  const [loading, setLoading] = useState(true)
-
-  useEffect(() => {
-    const fetchData = async () => {
-      try {
-        const data = await getMangaList()
-        setLoading(false)
-      } catch (error) {
-        console.error("Error fetching manga data:", error)
-      } finally {
-        setLoading(false)
-      }
-    }
-    fetchData()
-  }, [])
-
-  if (loading) {
-    return <div>Loading...</div>
+  if (!mangaList || mangaList.length === 0) {
+    return <div>No manga available.</div>
   }
 
   return (
     <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-6">
       {mangaList
-        .filter((manga) => manga.cover_image) // Skip if cover_image is null/undefined
+        .filter((manga) => manga.cover_image)
         .map((manga) => (
           <Link key={manga.id} href={`/manga/${manga.id}`} className="group">
             <div className="relative aspect-[2/3] overflow-hidden rounded-lg mb-2 bg-zinc-800">
               <Image
-                src={manga.cover_image}
+                src={manga.cover_image || "/placeholder.svg?height=400&width=300"}
                 alt={manga.title}
                 fill
                 className="object-cover transition-transform group-hover:scale-105"
@@ -48,14 +30,14 @@ export function MangaList({ mangaList }: MangaListProps) {
                 <div className="w-full">
                   <div className="flex justify-between items-center mb-1">
                     <Badge variant="outline" className="bg-pink-600/80 text-white border-0 text-xs">
-                      {manga.status}
+                      {manga.status || "Unknown"}
                     </Badge>
-                    <div className="text-xs font-medium">{manga.chapters} Ch</div>
+                    <div className="text-xs font-medium">{manga.total_chapters || 0} Ch</div>
                   </div>
                   <div className="flex flex-wrap gap-1">
-                    {(manga.genres?.slice(0, 2) || []).map((genre, index) => (
-                      <Badge key={index} variant="secondary" className="bg-black/50 text-xs">
-                        {genre}
+                    {(manga.tags?.slice(0, 2) || []).map((tag) => (
+                      <Badge key={tag.id} variant="secondary" className="bg-black/50 text-xs">
+                        {tag.title}
                       </Badge>
                     ))}
                   </div>
@@ -63,7 +45,6 @@ export function MangaList({ mangaList }: MangaListProps) {
               </div>
             </div>
             <h3 className="font-medium line-clamp-1">{manga.title}</h3>
-            <p className="text-xs text-gray-400">{manga.author}</p>
           </Link>
         ))}
     </div>

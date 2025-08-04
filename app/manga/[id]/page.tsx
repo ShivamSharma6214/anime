@@ -9,10 +9,80 @@ import { Badge } from "@/components/ui/badge"
 import { MainNav } from "@/components/main-nav"
 import { ChapterList } from "@/components/chapter-list"
 import { Footer } from "@/components/footer"
-import { getChapters, getMangaDetails } from "@/lib/data"  // You need to implement the 'getMangaDetails' function.
+import { getChapters } from "@/lib/data"
+import { MangaInteractions } from "@/components/manga/manga-interactions"
+import { ReadingProgress } from "@/components/manga/reading-progress"
+import { auth } from "@/lib/auth"
 
 interface MangaDetailPageProps {
-  params: { id: string }
+  params: {
+    id: string
+  }
+}
+
+interface Manga {
+  id: number
+  title: string
+  cover_image?: string | null
+  description?: string | null
+  tags?: { title: string }[]
+  status?: string | null
+  releaseYear?: string | number | null
+  rating?: number | null
+  chapters?: number | null
+  lastUpdated?: string | null
+  publisher?: string | null
+  alternativeTitles?: { en: string; ko?: string }[] | null
+  alt_titles?: { en: string; ko?: string }[] | null
+}
+
+async function fetchMangaDetailsSSR(mangaId: string | number): Promise<Manga | null> {
+  try {
+    const numericId = typeof mangaId === 'string' ? Number.parseInt(mangaId) : mangaId
+
+    if (isNaN(numericId)) {
+      console.error("Invalid manga ID:", mangaId)
+      return null
+    }
+
+    const res = await fetch(`https://server.animatrixx.in/api/manga/${numericId}/`, {
+      cache: "no-store",
+    })
+
+    if (!res.ok) {
+      if (res.status === 404) {
+        console.error("Manga not found:", numericId)
+        return null
+      }
+      throw new Error(`Failed to fetch manga details: ${res.status} ${res.statusText}`)
+    }
+
+    const data = await res.json()
+
+    if (!data.id || !data.title) {
+      console.error("Invalid manga data received:", data)
+      return null
+    }
+
+    return {
+      id: data.id,
+      title: data.title,
+      cover_image: data.cover_image || "/placeholder.svg",
+      description: data.description || "",
+      tags: data.tags || [],
+      status: data.status || "Unknown",
+      releaseYear: data.releaseYear || "Unknown",
+      rating: data.rating || 0,
+      chapters: data.chapters || 0,
+      lastUpdated: data.lastUpdated || "Unknown",
+      publisher: data.publisher || "Unknown",
+      alternativeTitles: data.alternativeTitles || data.alt_titles || [],
+      alt_titles: data.alt_titles || data.alternativeTitles || [],
+    }
+  } catch (error) {
+    console.error("SSR Manga fetch error:", error)
+    return null
+  }
 }
 
 export async function generateMetadata({ params }: MangaDetailPageProps): Promise<Metadata> {
@@ -35,122 +105,118 @@ export async function generateMetadata({ params }: MangaDetailPageProps): Promis
 }
 
 export default async function MangaDetailPage({ params }: MangaDetailPageProps) {
-  const mangaId = Number.parseInt(params.id)
-
-  if (isNaN(mangaId)) {
-    notFound()
-  }
-
-  // Fetch Manga data from the API
-  const manga = await getMangaDetails(mangaId)
+  const manga = await fetchMangaDetailsSSR(params.id)
+  const session = await auth()
+  const userId = session?.user?.id
+  const chapters = await getChapters(parseInt(params.id), 1)
 
   if (!manga) {
-    notFound()
+    return notFound()
   }
 
-  // Get chapters data
-  const chapters = await getChapters(mangaId)
-
   return (
-    <div className="min-h-screen bg-black text-white flex flex-col">
-      <header className="fixed top-0 z-50 w-full bg-gradient-to-b from-black/80 to-transparent backdrop-blur-sm">
-        <MainNav />
-      </header>
+    <div className="min-h-screen bg-black">
+      <MainNav />
+      <div className="container mx-auto px-4 py-8">
+        <div className="mb-6">
+          <Link
+            href="/manga"
+            className="hidden md:inline-flex items-center text-gray-400 hover:text-white"
+          >
+            <ChevronLeft className="h-5 w-5 mr-2" />
+            Back to Manga List
+          </Link>
+        </div>
 
-      <main className="flex-1 pt-16">
-        <div className="container px-4 py-6 mx-auto">
-          <div className="flex items-center justify-between mb-6">
-            <Link href="/manga" className="flex items-center gap-2 text-gray-400 hover:text-white">
-              <ChevronLeft className="h-5 w-5" />
-              <span>Back to Manga</span>
-            </Link>
-
-            <div className="flex items-center gap-2">
-              <Button variant="ghost" size="icon" className="rounded-full" aria-label="Bookmark">
-                <Bookmark className="h-5 w-5" />
-              </Button>
-              <Button variant="ghost" size="icon" className="rounded-full" aria-label="Like">
-                <Heart className="h-5 w-5" />
-              </Button>
-              <Button variant="ghost" size="icon" className="rounded-full" aria-label="Share">
-                <Share2 className="h-5 w-5" />
-              </Button>
+        <div className="flex flex-col md:flex-row gap-6">
+          {/* Left Column - Cover and Details */}
+          <div className="w-full md:w-1/3">
+            <div className="relative aspect-[2/3] w-[274px] mx-auto rounded-lg overflow-hidden">
+              <Image
+                src={manga.cover_image || "/placeholder.svg"}
+                alt={manga.title}
+                fill
+                className="object-cover"
+                sizes="(max-width: 768px) 100vw, 33vw"
+                priority
+              />
+            </div>
+            <div className="mt-4 space-y-2 max-w-[274px] mx-auto">
+              <div>
+                <h3 className="text-base font-semibold text-pink-500">Status</h3>
+                <p className="text-white text-base">{manga.status}</p>
+              </div>
+              <div>
+                <h3 className="text-base font-semibold text-pink-500">Chapters</h3>
+                <p className="text-white text-base">{manga.chapters}</p>
+              </div>
+              <div>
+                <h3 className="text-base font-semibold text-pink-500">Genres</h3>
+                <p className="text-white text-base">{manga.tags?.map(tag => tag.title).join(", ") || "No genres listed"}</p>
+              </div>
+              <div>
+                <h3 className="text-base font-semibold text-pink-500">Author</h3>
+                <p className="text-white text-base">{manga.publisher}</p>
+              </div>
+              {manga.chapters && (
+                <div className="pt-2">
+                  <ReadingProgress
+                    mangaId={manga.id}
+                    totalChapters={manga.chapters}
+                  />
+                </div>
+              )}
             </div>
           </div>
 
-          <div className="flex flex-col md:flex-row gap-8 mb-10">
-            <div className="w-full md:w-1/3 lg:w-1/4 xl:w-1/5">
-              <div className="sticky top-24">
-                <div className="aspect-[2/3] relative rounded-lg overflow-hidden mb-4">
-                  <Image
-                    src={manga.cover || "/placeholder.svg"}
-                    alt={manga.title}
-                    fill
-                    className="object-cover"
-                    priority
-                    sizes="(max-width: 768px) 100vw, (max-width: 1024px) 33vw, 20vw"
-                  />
-                </div>
-
-                <div className="flex gap-3 mb-4">
-                  <Button className="flex-1 bg-pink-600 hover:bg-pink-700">Read First Chapter</Button>
-                </div>
-
-                <div className="flex items-center justify-between text-sm mb-4">
-                  <div className="flex items-center">
-                    <Star className="h-4 w-4 text-yellow-500 mr-1" />
-                    <span>{manga.rating}/5</span>
-                  </div>
-                  <div className="text-gray-400">{manga.chapters} Chapters</div>
-                </div>
-
-                <div className="space-y-3 text-sm">
-                  <div>
-                    <div className="text-gray-400">Status</div>
-                    <div className="text-white">{manga.status}</div>
-                  </div>
-                  <div>
-                    <div className="text-gray-400">Release Year</div>
-                    <div className="text-white">{manga.releaseYear}</div>
-                  </div>
-                  
-                  <div>
-                    <div className="text-gray-400">Publisher</div>
-                    <div className="text-white">{manga.publisher}</div>
-                  </div>
-                  <div>
-                    <div className="text-gray-400">Last Updated</div>
-                    <div className="text-white">{manga.lastUpdated}</div>
-                  </div>
-                  <div>
-                    <div className="text-gray-400">Alternative Titles</div>
-                    <div className="text-xs text-white">{manga.alternativeTitles.join(", ")}</div>
-                  </div>
-                </div>
+          {/* Right Column - Title, Description, and Chapters */}
+          <div className="w-full md:w-2/3">
+            <div className="flex items-start justify-between mb-4">
+              <div>
+                <h1 className="text-3xl font-bold text-white mb-2">{manga.title}</h1>
+                {manga.alternativeTitles && manga.alternativeTitles.length > 0 && (
+                  <p className="text-gray-400">{manga.alternativeTitles[0].en}</p>
+                )}
+              </div>
+              <div className="flex items-center gap-4">
+                <Button variant="ghost" size="icon" className="text-gray-400 hover:text-white">
+                  <Bookmark className="h-5 w-5" />
+                </Button>
+                <Button variant="ghost" size="icon" className="text-gray-400 hover:text-white">
+                  <Heart className="h-5 w-5" />
+                </Button>
+                <Button variant="ghost" size="icon" className="text-gray-400 hover:text-white">
+                  <Share2 className="h-5 w-5" />
+                </Button>
               </div>
             </div>
 
-            <div className="flex-1">
-              <h1 className="text-3xl font-bold mb-2">{manga.title}</h1>
+            <div className="flex items-center gap-2 mb-6">
+              <Badge variant="secondary" className="flex items-center gap-1">
+                <Star className="h-4 w-4 text-yellow-400" />
+                {manga.rating?.toFixed(1) || "N/A"}
+              </Badge>
+              <Badge variant="secondary">{manga.status}</Badge>
+            </div>
 
-              <div className="mb-8">
-                <h2 className="text-lg font-semibold mb-2">Synopsis</h2>
-                <p className="text-gray-300 leading-relaxed">{manga.description}</p>
-              </div>
+            <div className="prose prose-invert max-w-none mb-6">
+              <p className="text-gray-400">{manga.description}</p>
+            </div>
 
-              <div>
-                <h2 className="text-xl font-semibold mb-4 flex items-center">
-                  Chapters
-                  <Badge className="ml-3 bg-pink-600">{manga.chapters} Total</Badge>
-                </h2>
-
-                <ChapterList chapters={chapters} mangaId={mangaId} />
-              </div>
+            <div>
+              <h2 className="text-xl font-bold text-pink-500 mb-4">Chapters</h2>
+              <ChapterList
+                mangaId={manga.id}
+                chapters={chapters.chapters}
+                currentPage={1}
+                hasNextPage={!!chapters.next}
+                hasPreviousPage={!!chapters.previous}
+                totalPages={Math.ceil(chapters.count / 20)}
+              />
             </div>
           </div>
         </div>
-      </main>
-
+      </div>
       <Footer />
     </div>
   )
